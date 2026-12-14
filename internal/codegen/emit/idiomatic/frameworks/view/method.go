@@ -1,9 +1,16 @@
 package view
 
+// LegacyOutput retains the former method signature during migration.
+type LegacyOutput struct {
+	Name, LastParam, Receiver, Args, RetSig string
+	HasResult                               bool
+}
+
 // Method is a resolved Go method (or package-level function) that calls a single
 // Objective-C method. The signature pieces are pre-rendered by the gather phase;
 // the body is described by Dispatch and rendered by the method template alone.
 type Method struct {
+	Legacy *LegacyOutput
 	// DocComment is the fully-rendered doc comment block (already "// "-prefixed,
 	// trailing newline), or empty when undocumented.
 	DocComment string

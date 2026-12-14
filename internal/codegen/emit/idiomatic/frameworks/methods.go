@@ -357,6 +357,8 @@ type plainParamModel struct {
 	// outName is the godoc-friendly name for the lifted return value (E7), kept
 	// distinct from goName, which is the internal _outN local the call writes to.
 	outName string
+	// outWrap converts the object ID in a native output slot to a Go value.
+	outWrap string
 }
 
 type methodModel struct {
@@ -390,11 +392,12 @@ type methodModel struct {
 	sliceElementConversionFormat string // fmt template (one %s) converting an objc.ID element to sliceElemGoType
 	sliceHasError                bool   // raw getter returns (NSArray, error)
 
-	plainParams    []plainParamModel
-	plainRetType   string // Go value return type ("" = void); error is added separately
-	plainRetMode   plainRetMode
-	plainTrialType string // trial type name for plainRetTrialWrap
-	plainHasError  bool   // raw method returns a trailing error (IsNSError)
+	// objectOutput holds the public spelling and compatibility signature
+	// for an audited Objective-C object output.
+	objectOutput  *objectOutput
+	plainParams   []plainParamModel
+	plainRetType  string // Go value return type ("" = void); error is added separately
+	plainHasError bool   // raw method returns a trailing error (IsNSError)
 
 	// selector is the Objective-C selector this method calls, e.g.
 	// "objectAtIndex:". The generated body sends it directly to the object.
@@ -407,11 +410,6 @@ type methodModel struct {
 	plainReturnWrapper   string
 	plainMessageSendType string
 
-	// preamble is rendered verbatim at the top of the method body, before the
-	// call — used, for example, to build an Objective-C array from a variadic
-	// Go parameter.
-	preamble string
-
 	// indexGuardSize, when set, is the name of the size accessor (e.g. "Count"
 	// or "Length") used to bounds-check the single index parameter before the
 	// call, so an out-of-range index panics in Go instead of raising an
@@ -420,10 +418,9 @@ type methodModel struct {
 }
 
 type asyncParamModel struct {
-	goName          string
-	goType          string
-	rawExpression   string
-	needsFoundation bool
+	goName        string
+	goType        string
+	rawExpression string
 }
 
 // buildAsyncMethod assembles the entry for a completion-handler method. When the
@@ -783,7 +780,24 @@ func buildPlainMethod(
 	params := make([]plainParamModel, 0, len(method.Params))
 	usedParamNames := map[string]int{}
 	outIndex := 0
+	objectIndex := typemap.ObjectOutputIndex(ctx, method)
+	var output *objectOutput
 	for i, p := range method.Params {
+		if i == objectIndex {
+			output = fileManagerOutput(method.Selector)
+			local := fmt.Sprintf("_out%d", outIndex)
+			outIndex++
+			params = append(params, plainParamModel{
+				goName: local, goType: output.typ, rawExpression: "unsafe.Pointer(&" + local + ")",
+				isOut: true, outName: output.result, outWrap: output.wrap,
+			})
+			extraImports["rt"] = rtImportPath
+			extraImports["errors"] = "errors"
+			if output.typ == "time.Time" {
+				extraImports["time"] = "time"
+			}
+			continue
+		}
 		// A value out-parameter is dropped from the signature and surfaced as an
 		// extra return value; the call receives a pointer to a local.
 		if outGo, isOut := outParamGoType(p.ObjCType, ctx, mapper, fc, rawPkgAlias, false); isOut {
@@ -869,6 +883,7 @@ func buildPlainMethod(
 		doc:                  method.Doc,
 		selector:             method.Selector,
 		extraImports:         extraImports,
+		objectOutput:         output,
 		plainParams:          params,
 		plainRetType:         retType,
 		plainRetKind:         retKind,
@@ -1012,18 +1027,21 @@ func writePlainMethod(w io.Writer, recv, recvExpr string, method methodModel) {
 			method.plainParams[0].goName, recvVar, method.indexGuardSize))
 	}
 
-	var outs []view.DispatchOut
-	for _, p := range outParams(method) {
-		outs = append(outs, view.DispatchOut{
-			GoName: p.goName,
-			GoType: p.goType,
-			Zero:   zeroLiteral(p.goType),
-		})
+	lifted := outParams(method)
+	outs := make([]view.DispatchOut, 0, len(lifted))
+	for _, p := range lifted {
+		slot := view.DispatchOut{GoName: p.goName, GoType: p.goType, Zero: zeroLiteral(p.goType)}
+		if p.outWrap != "" {
+			slot.GoType = "objc.ID"
+			slot.Wrap = p.outWrap
+			slot.Zero = zeroValue(kindObject, p.goType)
+		}
+		outs = append(outs, slot)
 	}
 
 	retVars, retTypes := mainThreadReturns(method)
 
-	out, err := render.Method(view.Method{
+	m := view.Method{
 		DocComment: docLeadKind(
 			method.goName,
 			method.doc,
@@ -1047,7 +1065,11 @@ func writePlainMethod(w io.Writer, recv, recvExpr string, method methodModel) {
 		RetVars:    retVars,
 		RetTypes:   retTypes,
 		KeepAlive:  keepAliveNames(recvVar, method),
-	})
+	}
+	if output := method.objectOutput; output != nil {
+		output.apply(&m, recvVar, method)
+	}
+	out, err := render.Method(m)
 	if err != nil {
 		panic(err)
 	}
@@ -1174,7 +1196,8 @@ func mainThreadReturns(method methodModel) (names, types []string) {
 func writeAsyncMethod(w io.Writer, recv, recvExpr string, method methodModel) {
 	paramParts := make([]string, 0, 1+len(method.asyncNonBlockParams))
 	paramParts = append(paramParts, "ctx context.Context")
-	sendArgs := []string{recvExpr, fmt.Sprintf("objc.RegisterName(%q)", method.selector)}
+	sendArgs := make([]string, 0, 2+len(method.asyncNonBlockParams))
+	sendArgs = append(sendArgs, recvExpr, fmt.Sprintf("objc.RegisterName(%q)", method.selector))
 	for _, p := range method.asyncNonBlockParams {
 		paramParts = append(paramParts, p.goName+" "+p.goType)
 		sendArgs = append(sendArgs, p.rawExpression)

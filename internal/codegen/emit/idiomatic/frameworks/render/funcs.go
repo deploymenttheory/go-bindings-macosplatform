@@ -34,7 +34,7 @@ func retOutValues(d view.Dispatch) string {
 		vals = append(vals, "_r")
 	}
 	for _, o := range d.Outs {
-		vals = append(vals, o.GoName)
+		vals = append(vals, wrap(o.Wrap, o.GoName))
 	}
 	if d.Error {
 		vals = append(vals, "nil")
