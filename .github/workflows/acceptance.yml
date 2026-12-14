@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'Makefile'
       - 'bindings/**'
       - 'cmd/genacceptance/**'
       - 'cmd/generate/**'
@@ -18,6 +19,7 @@ on:
   pull_request:
     types: [opened, synchronize]
     paths:
+      - 'Makefile'
       - 'bindings/**'
       - 'cmd/genacceptance/**'
       - 'cmd/generate/**'
@@ -87,6 +89,27 @@ jobs:
         if: steps.version.outputs.macos_major < 27
         run: echo 'Live SDK 27 tests require macOS 27+. This job runs generator, metadata, build, vet, and parity checks; xcode-27 supplies live coverage.' >> "$GITHUB_STEP_SUMMARY"
 
+      # Use the pinned metadata, then build and test exactly what the generator wrote.
+      - name: Regenerate raw and public bindings and check for drift
+        run: |
+          make generate BINDINGS_FLAGS="--diagnostics-baseline metadata/diagnostics-baseline.json"
+          changes=$(git status --porcelain --untracked-files=all -- bindings/)
+          if [[ -n "$changes" ]]; then
+            echo "::error::Regeneration changed the SDK. Run make generate and include the updated bindings."
+            printf '%s\n' "$changes"
+            git diff --stat -- bindings/
+            exit 1
+          fi
+
+      - name: Compile the public Go examples and check their output on macOS 27+
+        env:
+          MACOS_MAJOR: ${{ steps.version.outputs.macos_major }}
+        run: |
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/idiomatic.test" ./examples/idiomatic
+          if (( MACOS_MAJOR >= 27 )); then
+            "$RUNNER_TEMP/idiomatic.test" -test.v -test.run '^Example_'
+          fi
+
       - name: Run unit tests
         run: go test ./internal/... ./scripts/tools/... ./scripts/ci/...
 
@@ -95,16 +118,6 @@ jobs:
       # availability anomalies, mixed-SDK trees. Errors fail; warnings report.
       - name: Validate committed metadata
         run: go run ./cmd/generate/ validate
-
-      # Ratchet: regeneration must not introduce type degradations beyond the
-      # committed baseline. Fixing degradations shrinks the baseline (rewrite it
-      # with --diagnostics); introducing one requires a reviewed baseline edit.
-      - name: Check for new unsafe.Pointer degradations (baseline ratchet)
-        run: |
-          go run ./cmd/generate/ bindings \
-            --frameworks-out /tmp/fw-strict-check \
-            --libraries-out /tmp/lib-strict-check \
-            --diagnostics-baseline metadata/diagnostics-baseline.json
 
       # opinionated/ and examples/ are consumers of the public bindings surface;
       # building and testing them here keeps them from drifting when the

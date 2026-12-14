@@ -19,6 +19,14 @@ README). An unsigned `go run` can't do everything a signed app can (see
 [Prerequisites](#prerequisites-every-adopter-hits)); both examples detect that and
 still exercise the code paths they can.
 
+### Executable Go examples
+
+[Process lookup, task arguments and an HTTP request](idiomatic/example_test.go)
+use only the public Foundation and libproc packages and the Go standard library.
+Run `go test -count=1 -v ./examples/idiomatic` on macOS with the supported SDK.
+The examples inspect the current process and build objects in memory. They
+neither launch a task nor send a network request.
+
 ## Which layer should I use, and why?
 
 The repo offers the same macOS API at three consumable levels. Pick the highest one

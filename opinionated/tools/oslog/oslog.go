@@ -1,15 +1,5 @@
-//go:build darwin
+//go:build darwin && cgo
 
-// Package oslog provides hand-crafted helpers for emitting messages to the
-// macOS unified logging system, mirroring Swift's os.Logger(subsystem:category:).
-//
-// The generated bindings cannot cover emission: the OSLog ObjC framework
-// (bindings/frameworks/oslog) only exposes the read-side API (OSLogStore,
-// OSLogEntry), because Apple ships log emission exclusively as the C os_log
-// macros. Those macros expand to _os_log_impl with a compiler-packed argument
-// buffer and the caller image's __dso_handle, so the only correct way to call
-// them from Go is through this C shim, which lets the C compiler do the
-// packing with a fixed "%{public}s" format.
 package oslog
 
 /*

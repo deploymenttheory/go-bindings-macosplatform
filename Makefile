@@ -23,7 +23,8 @@ help:
 	@echo "  parity-update Rewrite the parity baseline after a phase closes gaps"
 
 generate:
-	go run ./cmd/generate/ bindings
+	go run ./cmd/generate/ bindings $(BINDINGS_FLAGS)
+	go run ./cmd/generate/ idiomatic
 
 build:
 	go build ./bindings/... ./opinionated/... ./examples/...
@@ -60,9 +61,7 @@ act-acc:
 # emitter change: an unexpected hunk means an unintended behavior change. Raw
 # lands under bindings/internal/raw; the public idiomatic layer under
 # bindings/{frameworks,libraries}.
-regen-diff:
-	go run ./cmd/generate/ bindings
-	go run ./cmd/generate/ idiomatic
+regen-diff: generate
 	go build ./bindings/...
 	# -unsafeptr=false: the generated extern accessors dereference dlsym
 	# addresses (uintptr → unsafe.Pointer), a known-safe FFI pattern that the
