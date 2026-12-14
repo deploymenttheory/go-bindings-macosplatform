@@ -8,16 +8,16 @@ import (
 )
 
 // vzFile reads a generated Virtualization wrapper file from the committed
-// idiomatic tree, skipping the test when it is absent (so the check never blocks
-// a checkout that has not been regenerated).
+// idiomatic tree. A missing file indicates an incomplete checkout or
+// missing generated output.
 func vzFile(t *testing.T, name string) string {
 	t.Helper()
 	// from internal/codegen/emit/idiomatic/frameworks up to the repo root.
 	path := filepath.Join("..", "..", "..", "..", "..",
-		"opinionated", "idiomatic", "framework", "virtualization", name)
+		"bindings", "frameworks", "virtualization", name)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Skipf("generated file %s not present (%v); run `generate idiomatic`", name, err)
+		t.Fatalf("generated file %s not present (%v); run `generate idiomatic`", name, err)
 	}
 	return string(data)
 }

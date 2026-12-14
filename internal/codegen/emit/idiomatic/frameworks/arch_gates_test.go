@@ -17,12 +17,12 @@ import (
 // data — underscores, de-prefix collisions — orthogonal to this refactor).
 func testbedDirs(t *testing.T) []string {
 	t.Helper()
-	root := filepath.Join("..", "..", "..", "..", "..", "opinionated", "idiomatic", "framework")
+	root := filepath.Join("..", "..", "..", "..", "..", "bindings", "frameworks")
 	var dirs []string
 	for _, framework := range []string{"virtualization", "foundation", "appkit"} {
 		d := filepath.Join(root, framework)
 		if _, err := os.Stat(d); err != nil {
-			t.Skipf("test-bed %s not present (%v); run `generate idiomatic`", framework, err)
+			t.Fatalf("test-bed %s not present (%v); run `generate idiomatic`", framework, err)
 		}
 		dirs = append(dirs, d)
 	}
