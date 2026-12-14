@@ -394,12 +394,10 @@ type methodModel struct {
 
 	// objectOutput holds the public spelling and compatibility signature
 	// for an audited Objective-C object output.
-	objectOutput   *objectOutput
-	plainParams    []plainParamModel
-	plainRetType   string // Go value return type ("" = void); error is added separately
-	plainRetMode   plainRetMode
-	plainTrialType string // trial type name for plainRetTrialWrap
-	plainHasError  bool   // raw method returns a trailing error (IsNSError)
+	objectOutput  *objectOutput
+	plainParams   []plainParamModel
+	plainRetType  string // Go value return type ("" = void); error is added separately
+	plainHasError bool   // raw method returns a trailing error (IsNSError)
 
 	// selector is the Objective-C selector this method calls, e.g.
 	// "objectAtIndex:". The generated body sends it directly to the object.
@@ -412,11 +410,6 @@ type methodModel struct {
 	plainReturnWrapper   string
 	plainMessageSendType string
 
-	// preamble is rendered verbatim at the top of the method body, before the
-	// call — used, for example, to build an Objective-C array from a variadic
-	// Go parameter.
-	preamble string
-
 	// indexGuardSize, when set, is the name of the size accessor (e.g. "Count"
 	// or "Length") used to bounds-check the single index parameter before the
 	// call, so an out-of-range index panics in Go instead of raising an
@@ -425,10 +418,9 @@ type methodModel struct {
 }
 
 type asyncParamModel struct {
-	goName          string
-	goType          string
-	rawExpression   string
-	needsFoundation bool
+	goName        string
+	goType        string
+	rawExpression string
 }
 
 // buildAsyncMethod assembles the entry for a completion-handler method. When the
@@ -1204,7 +1196,8 @@ func mainThreadReturns(method methodModel) (names, types []string) {
 func writeAsyncMethod(w io.Writer, recv, recvExpr string, method methodModel) {
 	paramParts := make([]string, 0, 1+len(method.asyncNonBlockParams))
 	paramParts = append(paramParts, "ctx context.Context")
-	sendArgs := []string{recvExpr, fmt.Sprintf("objc.RegisterName(%q)", method.selector)}
+	sendArgs := make([]string, 0, 2+len(method.asyncNonBlockParams))
+	sendArgs = append(sendArgs, recvExpr, fmt.Sprintf("objc.RegisterName(%q)", method.selector))
 	for _, p := range method.asyncNonBlockParams {
 		paramParts = append(paramParts, p.goName+" "+p.goType)
 		sendArgs = append(sendArgs, p.rawExpression)
