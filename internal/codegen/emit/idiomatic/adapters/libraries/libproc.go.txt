@@ -1,0 +1,27 @@
+package libproc
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"unsafe"
+)
+
+// ErrPathUnavailable means proc_pidpath did not return a path.
+// The underlying binding does not preserve errno.
+var ErrPathUnavailable = errors.New("libproc: executable path unavailable")
+
+// Path returns the executable path of a process with a positive PID.
+// A process can exit between enumeration and lookup.
+func Path(pid int) (path string, err error) {
+	if pid <= 0 || pid > math.MaxInt32 {
+		return "", fmt.Errorf("libproc: invalid PID %d", pid)
+	}
+	// Darwin PROC_PIDPATHINFO_MAXSIZE is 4 * MAXPATHLEN.
+	var buf [4096]byte
+	n := Pidpath(int32(pid), unsafe.Pointer(&buf[0]), uint32(len(buf)))
+	if n <= 0 || int(n) >= len(buf) {
+		return "", fmt.Errorf("PID %d: %w", pid, ErrPathUnavailable)
+	}
+	return string(buf[:n]), nil
+}

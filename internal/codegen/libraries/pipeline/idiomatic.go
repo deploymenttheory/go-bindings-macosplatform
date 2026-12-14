@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/deploymenttheory/go-bindings-macosplatform/internal/codegen/emit/idiomatic/adapters"
 	idiolib "github.com/deploymenttheory/go-bindings-macosplatform/internal/codegen/emit/idiomatic/libraries"
 	"github.com/deploymenttheory/go-bindings-macosplatform/internal/codegen/libraries/typemap"
 	"github.com/deploymenttheory/go-bindings-macosplatform/internal/macosplatformmetadata"
@@ -176,6 +177,11 @@ func emitIdiomaticLibrary(
 		files[pkgName+"_aliases_generated.go"] = formatted
 	}
 
+	if src, err := adapters.Source("libraries", pkgName); err != nil {
+		return fmt.Errorf("library adapters: %w", err)
+	} else if len(src) > 0 {
+		files[pkgName+"_adapters_generated.go"] = src
+	}
 	if len(files) == 0 {
 		return nil // nothing idiomatic to emit for this library
 	}

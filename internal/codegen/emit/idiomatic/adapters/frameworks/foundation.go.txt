@@ -1,0 +1,123 @@
+package foundation
+
+import (
+	"errors"
+	"io"
+	"net/url"
+	"runtime"
+	"time"
+
+	"github.com/deploymenttheory/go-bindings-macosplatform/bindings/internal/objref"
+	"github.com/deploymenttheory/go-bindings-macosplatform/bindings/runtime/purego"
+	"github.com/deploymenttheory/go-bindings-macosplatform/bindings/runtime/rt"
+	"github.com/ebitengine/purego/objc"
+)
+
+// CurrentProcess returns information about the calling process.
+func CurrentProcess() *ProcessInfo { return NSProcessInfoProcessInfo() }
+
+// PID returns the process identifier.
+func (p *ProcessInfo) PID() int { return p.ProcessIdentifier() }
+
+// WithArgs replaces the task's arguments, excluding the executable.
+// It mutates t and returns the same task. Arguments receive no shell expansion.
+func (t *Task) WithArgs(args ...string) *Task {
+	defer runtime.KeepAlive(t)
+	array := purego.SliceToNSArray(args, purego.NSString)
+	objc.Send[objc.ID](objref.IDOf(t), objc.RegisterName("setArguments:"), array)
+	return t
+}
+
+// LookupString uses Foundation's stringForKey: conversion, including numeric
+// values. ok is false when Foundation produces no string. An empty string
+// stored in the defaults database returns ("", true).
+func (d *UserDefaults) LookupString(key string) (value string, ok bool) {
+	defer runtime.KeepAlive(d)
+	id := objc.Send[objc.ID](objref.IDOf(d), objc.RegisterName("stringForKey:"), purego.NSString(key))
+	if id == 0 {
+		return "", false
+	}
+	return purego.GoString(id), true
+}
+
+// WithRequestTimeout sets the maximum wait for additional data.
+// It mutates c and returns the same configuration.
+func (c *URLSessionConfiguration) WithRequestTimeout(d time.Duration) *URLSessionConfiguration {
+	return c.WithTimeoutIntervalForRequest(d.Seconds())
+}
+
+// WithResourceTimeout sets the timeout for transferring an entire resource.
+// It mutates c and returns the same configuration.
+func (c *URLSessionConfiguration) WithResourceTimeout(d time.Duration) *URLSessionConfiguration {
+	return c.WithTimeoutIntervalForResource(d.Seconds())
+}
+
+// NewHTTPRequest creates a mutable request for an absolute HTTP or HTTPS URL.
+// The default method is GET. Constructing the request performs no network I/O.
+func NewHTTPRequest(rawURL string) (request *MutableURLRequest, err error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return nil, errors.New("foundation: expected an absolute HTTP or HTTPS URL")
+	}
+	native := NewURLWithStringEncodingInvalidCharacters(u.String(), false)
+	if native == nil {
+		return nil, errors.New("foundation: NSURL rejected the HTTP URL")
+	}
+	defer native.Release()
+	alloc := objc.Send[objc.ID](objc.ID(_class("NSMutableURLRequest")), objc.RegisterName("alloc"))
+	id := objc.Send[objc.ID](alloc, objc.RegisterName("initWithURL:"), objref.IDOf(native))
+	if id == 0 {
+		return nil, errors.New("foundation: cannot create HTTP request")
+	}
+	return mutableURLRequestAdopt(id), nil
+}
+
+// WithMethod sets the HTTP method and returns the same request.
+func (r *MutableURLRequest) WithMethod(method string) *MutableURLRequest {
+	defer runtime.KeepAlive(r)
+	objc.Send[objc.ID](objref.IDOf(r), objc.RegisterName("setHTTPMethod:"), purego.NSString(method))
+	return r
+}
+
+// WithBody copies body and returns the same request. A nil slice clears the body.
+func (r *MutableURLRequest) WithBody(body []byte) *MutableURLRequest {
+	defer runtime.KeepAlive(r)
+	var data objc.ID
+	if body != nil {
+		data = rt.BytesToNSData(body)
+	}
+	objc.Send[objc.ID](objref.IDOf(r), objc.RegisterName("setHTTPBody:"), data)
+	return r
+}
+
+// WithTimeout sets the request timeout and returns the same request.
+func (r *MutableURLRequest) WithTimeout(d time.Duration) *MutableURLRequest {
+	return r.WithTimeoutInterval(d.Seconds())
+}
+
+// NewDataTask creates a suspended data task from a non-nil immutable or
+// mutable request. Call Resume to start it.
+func (s *URLSession) NewDataTask(request URLRequestProvider) *URLSessionDataTask {
+	defer runtime.KeepAlive(s)
+	defer runtime.KeepAlive(request)
+	id := objc.Send[objc.ID](objref.IDOf(s), objc.RegisterName("dataTaskWithRequest:"), objref.IDOf(request))
+	return URLSessionDataTaskFromID(id)
+}
+
+// Read reads at most len(p) bytes from the current position. A successful
+// empty read on a non-empty buffer is end of file. This adapter copies data.
+func (h *FileHandle) Read(p []byte) (n int, err error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	data, err := h.ReadDataUpToLength(len(p))
+	if err != nil {
+		return 0, err
+	}
+	if len(data) == 0 {
+		return 0, io.EOF
+	}
+	return copy(p, data), nil
+}
+
+var _ io.Reader = (*FileHandle)(nil)
