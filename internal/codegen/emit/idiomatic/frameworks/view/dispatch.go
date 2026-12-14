@@ -27,6 +27,10 @@ type Dispatch struct {
 	// Outs are value out-parameters lifted from the signature into extra return
 	// values, in declaration order.
 	Outs []DispatchOut
+	// Failure is the checked native result condition, evaluated before
+	// dereferencing any outputs. Empty for methods without a result contract.
+	Failure        string
+	FailureMessage string
 }
 
 // RetKind says how a Dispatch result pointer is turned into the Go return value.
@@ -48,6 +52,8 @@ const (
 type DispatchOut struct {
 	// GoName is the local variable / return name.
 	GoName string
+	// Wrap converts a native slot on successful return. Empty for scalars.
+	Wrap string
 	// GoType is the out-parameter's Go type.
 	GoType string
 	// Zero is the type's zero literal for the error-path return.

@@ -5,7 +5,17 @@
     assembled by string concatenation. The whole file is gofmt'd after assembly,
     so only the tokens and statement order matter, not the indentation.
 */}}
-{{define "method"}}{{if .DocComment}}{{.DocComment}}{{end}}func {{.Recv}}{{.GoName}}({{.ParamStr}}){{.RetSig}} {
+{{define "method"}}{{if .Legacy}}// {{.Legacy.Name}} forwards to {{.GoName}} and ignores the former output argument.
+//
+// Deprecated: use {{.GoName}} to receive the output as a return value.
+func {{.Recv}}{{.Legacy.Name}}({{.ParamStr}}, {{.Legacy.LastParam}}){{.Legacy.RetSig}} {
+{{if .Legacy.HasResult}}result, _, err = {{.Legacy.Receiver}}.{{.GoName}}({{.Legacy.Args}})
+return result, err
+{{else}}_, err := {{.Legacy.Receiver}}.{{.GoName}}({{.Legacy.Args}})
+return err
+{{end}}}
+
+{{end}}{{if .DocComment}}{{.DocComment}}{{end}}func {{.Recv}}{{.GoName}}({{.ParamStr}}){{.RetSig}} {
 {{- range .KeepAlive}}
 defer runtime.KeepAlive({{.}})
 {{- end}}
@@ -100,7 +110,14 @@ return purego.GoString(_r)
 {{end -}}
 {{- if .Error}}var _nsErr uintptr
 {{end -}}
-{{- if eq .RetKind 0}}{{.Call}}
+{{- if .Failure}}_r := {{.Call}}
+if {{.Failure}} {
+if _nsErr != 0 {
+return {{retOutZeros .}}errkit.FromObjC(purego.NSErrorToError(objc.ID(_nsErr)))
+}
+return {{retOutZeros .}}errors.New({{printf "%q" .FailureMessage}})
+}
+{{else if eq .RetKind 0}}{{.Call}}
 {{else}}_r := {{.Call}}
 {{end -}}
 {{- if eq .RetKind 2}}_v := ""
@@ -109,7 +126,7 @@ _v = purego.GoString(_r)
 }
 {{else if eq .RetKind 3}}_v := {{wrap .RetWrap "_r"}}
 {{end -}}
-{{- if .Error}}if _nsErr != 0 {
+{{- if and .Error (not .Failure)}}if _nsErr != 0 {
 return {{retOutZeros .}}errkit.FromObjC(purego.NSErrorToError(objc.ID(_nsErr)))
 }
 {{end -}}

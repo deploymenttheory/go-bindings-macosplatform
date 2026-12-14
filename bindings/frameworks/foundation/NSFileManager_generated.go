@@ -6,7 +6,9 @@ package foundation
 
 import (
 	"context"
+	"errors"
 	"runtime"
+	"time"
 	"unsafe"
 
 	"github.com/deploymenttheory/go-bindings-macosplatform/bindings/internal/objref"
@@ -389,15 +391,27 @@ func (fm *FileManager) RemoveItemAtURL(url string) error {
 	return nil
 }
 
-// TrashItemAtURLResultingItemURL moves an item to the trash. - Parameters: - url: The item to move to the trash. - outResultingURL: On input, a pointer to a URL object. On output, this pointer is set to the item's location in the trash. The actual name of the item may be changed when moving it to the trash, so use this URL to access it. You may specify `nil` for this parameter if you do not want the information. - error: On input, a pointer to an error object. If an error occurs, this pointer is set to an actual error object containing the error information. You may specify `nil` for this parameter if you do not want the error information. - Returns: `YES` if the item at `url` was successfully moved to the trash, or `NO` if the item was not moved to the trash.
+// TrashItemAtURLResultingItemURL forwards to Trash and ignores the former output argument.
+//
+// Deprecated: use Trash to receive the output as a return value.
 func (fm *FileManager) TrashItemAtURLResultingItemURL(url string, outResultingURL string) error {
+	_, err := fm.Trash(url)
+	return err
+}
+
+// Trash moves a file or directory to the Trash and returns its resulting path.
+func (fm *FileManager) Trash(url string) (trashedPath string, err error) {
 	defer runtime.KeepAlive(fm)
+	var _out0 objc.ID
 	var _nsErr uintptr
-	_ = objc.Send[bool](objref.IDOf(fm), objc.RegisterName("trashItemAtURL:resultingItemURL:error:"), rt.FileURL(url), rt.FileURL(outResultingURL), unsafe.Pointer(&_nsErr))
-	if _nsErr != 0 {
-		return errkit.FromObjC(purego.NSErrorToError(objc.ID(_nsErr)))
+	_r := objc.Send[bool](objref.IDOf(fm), objc.RegisterName("trashItemAtURL:resultingItemURL:error:"), rt.FileURL(url), unsafe.Pointer(&_out0), unsafe.Pointer(&_nsErr))
+	if !_r {
+		if _nsErr != 0 {
+			return "", errkit.FromObjC(purego.NSErrorToError(objc.ID(_nsErr)))
+		}
+		return "", errors.New("foundation: FileManager.Trash failed without an NSError")
 	}
-	return nil
+	return rt.URLString(_out0), nil
 }
 
 // FileAttributesAtPathTraverseLink returns a dictionary that describes the POSIX attributes of the file specified at a given path. - Parameters: - path: A file path. - yorn: If `path` is not a symbolic link, this parameter has no effect. If `path` is a symbolic link, then: if `YES` the attributes of the linked-to file are returned, or if the link points to a nonexistent file the method returns `nil`; if `NO`, the attributes of the symbolic link are returned. - Returns: An `NSDictionary` object that describes the POSIX attributes of the file specified at `path`. The keys in the dictionary are described in `File Attribute Keys`. If there is no item at `path`, returns `nil`.
@@ -613,15 +627,27 @@ func (fm *FileManager) StringWithFileSystemRepresentationLength(str string, leng
 	return purego.GoString(_r)
 }
 
-// ReplaceItemAtURLWithItemAtURLBackupItemNameOptionsResultingItemURL replaces the contents of the item at the specified URL in a manner that ensures no data loss occurs. - Parameters: - originalItemURL: The item containing the content you want to replace. - newItemURL: The item containing the new content for `originalItemURL`. It is recommended that you put this item in a temporary directory as provided by the OS. If a temporary directory is not available, put this item in a uniquely named directory that is in the same directory as the original item. - backupItemName: If provided, the name used to create a backup of the original item. The backup is placed in the same directory as the original item. If an error occurs during the creation of the backup item, the operation fails. If there is already an item with the same name as the backup item, that item will be removed. The backup item will be removed in the event of success unless the `NSFileManagerItemReplacementWithoutDeletingBackupItem` option is provided in `options`. - options: The options to use during the replacement. Typically, you pass `NSFileManagerItemReplacementUsingNewMetadataOnly` for this parameter, which uses only the metadata from the new item. Pass `0` to get the default behavior, which uses only the metadata from the new item while adjusting some properties using values from the original item. - resultingURL: On input, a pointer for a URL object. When the item is replaced, this pointer is set to the URL of the new item. If no new file system object is required, the URL object in this parameter may be the same passed to the `originalItemURL` parameter. However, if a new file system object is required, the URL object may be different. - error: On input, a pointer to an error object. If an error occurs, this pointer is set to an error object containing the error information. You may specify `nil` for this parameter if you do not want the error information. - Returns: `YES` if the replacement was successful or `NO` if an error occurred. By default, the creation date, permissions, Finder label and color, and Spotlight comments of the original item are preserved on the new item. You can configure which metadata is preserved using the `options` parameter. This method works only when the `originalItemURL` and `newItemURL` parameters are located on the same volume. Attempting to call this method by passing `originalItemURL` and `newItemURL` parameters that have locations on different volumes results in an error. Instead, you can call the `URLForDirectory:inDomain:appropriateForURL:create:error:` method, passing `NSItemReplacementDirectory` as the search path directory, to get a temporary URL on the destination's volume that is suitable for use with this method. If an error occurs and the original item is not in the original location or a temporary location, the resulting error object contains a user info dictionary with the key `"NSFileOriginalItemLocationKey"`. The value assigned to that key is an “NSURL“ object with the location of the item.
+// ReplaceItemAtURLWithItemAtURLBackupItemNameOptionsResultingItemURL forwards to ReplaceItem and ignores the former output argument.
+//
+// Deprecated: use ReplaceItem to receive the output as a return value.
 func (fm *FileManager) ReplaceItemAtURLWithItemAtURLBackupItemNameOptionsResultingItemURL(originalItemURL string, newItemURL string, backupItemName string, options FileManagerItemReplacementOptions, resultingURL string) error {
+	_, err := fm.ReplaceItem(originalItemURL, newItemURL, backupItemName, options)
+	return err
+}
+
+// ReplaceItem replaces the original item and returns its resulting path, which may differ from the original.
+func (fm *FileManager) ReplaceItem(originalItemURL string, newItemURL string, backupItemName string, options FileManagerItemReplacementOptions) (resultingPath string, err error) {
 	defer runtime.KeepAlive(fm)
+	var _out0 objc.ID
 	var _nsErr uintptr
-	_ = objc.Send[bool](objref.IDOf(fm), objc.RegisterName("replaceItemAtURL:withItemAtURL:backupItemName:options:resultingItemURL:error:"), rt.FileURL(originalItemURL), rt.FileURL(newItemURL), purego.NSString(backupItemName), options, rt.FileURL(resultingURL), unsafe.Pointer(&_nsErr))
-	if _nsErr != 0 {
-		return errkit.FromObjC(purego.NSErrorToError(objc.ID(_nsErr)))
+	_r := objc.Send[bool](objref.IDOf(fm), objc.RegisterName("replaceItemAtURL:withItemAtURL:backupItemName:options:resultingItemURL:error:"), rt.FileURL(originalItemURL), rt.FileURL(newItemURL), purego.NSString(backupItemName), options, unsafe.Pointer(&_out0), unsafe.Pointer(&_nsErr))
+	if !_r {
+		if _nsErr != 0 {
+			return "", errkit.FromObjC(purego.NSErrorToError(objc.ID(_nsErr)))
+		}
+		return "", errors.New("foundation: FileManager.ReplaceItem failed without an NSError")
 	}
-	return nil
+	return rt.URLString(_out0), nil
 }
 
 // SetUbiquitousItemAtURLDestinationURL indicates whether the item at the specified URL should be stored in iCloud. - Parameters: - flag: `YES` to move the item to iCloud or `NO` to remove it from iCloud (if it is there currently). - url: The URL of the item (file or directory) that you want to store in iCloud. - destinationURL: When moving a file into iCloud, this is the location in iCloud at which to store the file or directory. This URL must be constructed from a URL returned by the `URLForUbiquityContainerIdentifier:` method. When moving a file out of iCloud, this is the location on the local device. - error: On input, a pointer to variable for an “NSError“ object. If an error occurs, this pointer is set to an “NSError“ object containing information about the error. You may specify `nil` to ignore the error information. - Returns: `YES` if the item's status was updated successfully or `NO` if an error occurred. Use this method to move a file from its current location to iCloud. For files located in an app's sandbox, this involves physically removing the file from the sandbox container. You can also use this method to move files out of iCloud and back into a local directory. > Important: > Avoid calling this method from your app's main thread. This method performs a coordinated write operation on the specified file, which can block for a long time. Instead, use a dispatch queue to call this method from background thread.
@@ -671,16 +697,28 @@ func (fm *FileManager) URLForUbiquityContainerIdentifier(containerIdentifier str
 	return rt.URLString(_r)
 }
 
-// URLForPublishingUbiquitousItemAtURLExpirationDate returns a URL that can be emailed to users to allow them to download a copy of a flat file item from iCloud. - Parameters: - url: The URL of the item in the cloud that you want to share. The URL must be prefixed with the base URL returned from the `URLForUbiquityContainerIdentifier:` method that corresponds to the item's location. The file must be a flat file, not a bundle. The file at the specified URL must already be uploaded to iCloud when you call this method. - outDate: On input, a pointer to a variable for a date object. On output, this parameter contains the date after which the item is no longer available at the returned URL. You may specify `nil` for this parameter if you are not interested in the date. - error: On input, a pointer to variable for an “NSError“ object. If an error occurs, this pointer is set to an “NSError“ object containing information about the error. You may specify `nil` for this parameter if you do not want the error information. - Returns: A URL with which users can download a copy of the item at `url`. In Objective-C, returns `nil` if the URL could not be created for any reason. This method creates a snapshot of the specified flat file and places that copy in a temporary iCloud location where it can be accessed by other users using the returned URL. The snapshot reflects the contents of the file at the time the URL was generated and is not updated when subsequent changes are made to the original file in the user's iCloud storage. Your app must have access to the network for this call to succeed. If the specified file is in the process of being uploaded to iCloud, you must not call this method until the upload has finished. > Important: > As of iOS 8.0 and macOS 10.10 The `url` must specify a flat file, not a bundle. Bundles have a folder as the root item.
+// URLForPublishingUbiquitousItemAtURLExpirationDate forwards to PublishingURL and ignores the former output argument.
+//
+// Deprecated: use PublishingURL to receive the output as a return value.
 func (fm *FileManager) URLForPublishingUbiquitousItemAtURLExpirationDate(url string, outDate *Date) (result string, err error) {
+	result, _, err = fm.PublishingURL(url)
+	return result, err
+}
+
+// PublishingURL returns the sharing URL for an iCloud file and its expiration time. A missing expiration time is the zero time.
+func (fm *FileManager) PublishingURL(url string) (result string, expires time.Time, err error) {
 	defer runtime.KeepAlive(fm)
-	defer runtime.KeepAlive(outDate)
+	var _out0 objc.ID
 	var _nsErr uintptr
-	_r := objc.Send[objc.ID](objref.IDOf(fm), objc.RegisterName("URLForPublishingUbiquitousItemAtURL:expirationDate:error:"), rt.FileURL(url), objref.IDOf(outDate), unsafe.Pointer(&_nsErr))
-	if _nsErr != 0 {
-		return "", errkit.FromObjC(purego.NSErrorToError(objc.ID(_nsErr)))
+	_r := objc.Send[objc.ID](objref.IDOf(fm), objc.RegisterName("URLForPublishingUbiquitousItemAtURL:expirationDate:error:"), rt.FileURL(url), unsafe.Pointer(&_out0), unsafe.Pointer(&_nsErr))
+	if _r == 0 {
+		if _nsErr != 0 {
+			return "", time.Time{}, errkit.FromObjC(purego.NSErrorToError(objc.ID(_nsErr)))
+		}
+		return "", time.Time{}, errors.New("foundation: FileManager.PublishingURL failed without an NSError")
 	}
-	return rt.URLString(_r), nil
+	_v := rt.URLString(_r)
+	return _v, rt.NSDateToTime(_out0), nil
 }
 
 // PauseSyncForUbiquitousItemAtURL asynchronously pauses sync of an item at the given URL. Call this when opening an item to prevent sync from altering the contents of the URL. Once paused, the file provider will not upload local changes nor download remote changes. While paused, call “uploadLocalVersionOfUbiquitousItem(at:withConflictResolutionPolicy:completionHandler:)“ when the document is in a stable state. This action keeps the server version as up-to-date as possible. If the item is already paused, a second call to this method reports success. If the file provider is already applying changes to the item, the pause fails with an “NSFileWriteUnknownError-enum.case“, with an underlying error that has domain “NSPOSIXErrorDomain“ and code “POSIXError/EBUSY“. If the pause fails, wait for the state to stabilize before retrying. Pausing also fails with “CocoaError/featureUnsupported“ if `url` refers to a regular (non-package) directory. Pausing sync is independent of the calling app's lifecycle; sync doesn't automatically resume if the app closes or crashes and relaunches later. To resume syncing, explicitly call “resumeSyncForUbiquitousItem(at:with:completionHandler:)“. Always be sure to resume syncing before you close the item. - Parameters: - url: The URL of the item for which to pause sync. - completionHandler: A closure or block that the framework calls when the pause action completes. It receives a single “NSError“ parameter to indicate an error that prevented pausing; this value is `nil` if the pause succeeded. In Swift, you can omit the completion handler and catch the thrown error instead.

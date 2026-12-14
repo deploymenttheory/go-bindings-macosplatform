@@ -595,12 +595,19 @@ func buildMethodCallModel(
 	var call methodCallModel
 	usedParamNames := make(map[string]int)
 
-	for _, param := range method.Params {
+	objectOut := typemap.ObjectOutputIndex(ctx, method)
+	for i, param := range method.Params {
 		rawName := naming.ParamName(param.Name)
 		usedParamNames[rawName]++
 		paramName := rawName
 		if usedParamNames[rawName] > 1 {
 			paramName = fmt.Sprintf("%s%d", rawName, usedParamNames[rawName])
+		}
+
+		if i == objectOut {
+			call.goParams = append(call.goParams, paramName+" *objc.ID")
+			call.sendArgs = append(call.sendArgs, "unsafe.Pointer("+paramName+")")
+			continue
 		}
 
 		// Block params: literal "(^" types carry IsBlock; typedef-named blocks

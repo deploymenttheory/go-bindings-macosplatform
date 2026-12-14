@@ -357,6 +357,8 @@ type plainParamModel struct {
 	// outName is the godoc-friendly name for the lifted return value (E7), kept
 	// distinct from goName, which is the internal _outN local the call writes to.
 	outName string
+	// outWrap converts the object ID in a native output slot to a Go value.
+	outWrap string
 }
 
 type methodModel struct {
@@ -390,6 +392,9 @@ type methodModel struct {
 	sliceElementConversionFormat string // fmt template (one %s) converting an objc.ID element to sliceElemGoType
 	sliceHasError                bool   // raw getter returns (NSArray, error)
 
+	// objectOutput holds the public spelling and compatibility signature
+	// for an audited Objective-C object output.
+	objectOutput   *objectOutput
 	plainParams    []plainParamModel
 	plainRetType   string // Go value return type ("" = void); error is added separately
 	plainRetMode   plainRetMode
@@ -783,7 +788,24 @@ func buildPlainMethod(
 	params := make([]plainParamModel, 0, len(method.Params))
 	usedParamNames := map[string]int{}
 	outIndex := 0
+	objectIndex := typemap.ObjectOutputIndex(ctx, method)
+	var output *objectOutput
 	for i, p := range method.Params {
+		if i == objectIndex {
+			output = fileManagerOutput(method.Selector)
+			local := fmt.Sprintf("_out%d", outIndex)
+			outIndex++
+			params = append(params, plainParamModel{
+				goName: local, goType: output.typ, rawExpression: "unsafe.Pointer(&" + local + ")",
+				isOut: true, outName: output.result, outWrap: output.wrap,
+			})
+			extraImports["rt"] = rtImportPath
+			extraImports["errors"] = "errors"
+			if output.typ == "time.Time" {
+				extraImports["time"] = "time"
+			}
+			continue
+		}
 		// A value out-parameter is dropped from the signature and surfaced as an
 		// extra return value; the call receives a pointer to a local.
 		if outGo, isOut := outParamGoType(p.ObjCType, ctx, mapper, fc, rawPkgAlias, false); isOut {
@@ -869,6 +891,7 @@ func buildPlainMethod(
 		doc:                  method.Doc,
 		selector:             method.Selector,
 		extraImports:         extraImports,
+		objectOutput:         output,
 		plainParams:          params,
 		plainRetType:         retType,
 		plainRetKind:         retKind,
@@ -1012,18 +1035,21 @@ func writePlainMethod(w io.Writer, recv, recvExpr string, method methodModel) {
 			method.plainParams[0].goName, recvVar, method.indexGuardSize))
 	}
 
-	var outs []view.DispatchOut
-	for _, p := range outParams(method) {
-		outs = append(outs, view.DispatchOut{
-			GoName: p.goName,
-			GoType: p.goType,
-			Zero:   zeroLiteral(p.goType),
-		})
+	lifted := outParams(method)
+	outs := make([]view.DispatchOut, 0, len(lifted))
+	for _, p := range lifted {
+		slot := view.DispatchOut{GoName: p.goName, GoType: p.goType, Zero: zeroLiteral(p.goType)}
+		if p.outWrap != "" {
+			slot.GoType = "objc.ID"
+			slot.Wrap = p.outWrap
+			slot.Zero = zeroValue(kindObject, p.goType)
+		}
+		outs = append(outs, slot)
 	}
 
 	retVars, retTypes := mainThreadReturns(method)
 
-	out, err := render.Method(view.Method{
+	m := view.Method{
 		DocComment: docLeadKind(
 			method.goName,
 			method.doc,
@@ -1047,7 +1073,11 @@ func writePlainMethod(w io.Writer, recv, recvExpr string, method methodModel) {
 		RetVars:    retVars,
 		RetTypes:   retTypes,
 		KeepAlive:  keepAliveNames(recvVar, method),
-	})
+	}
+	if output := method.objectOutput; output != nil {
+		output.apply(&m, recvVar, method)
+	}
+	out, err := render.Method(m)
 	if err != nil {
 		panic(err)
 	}
