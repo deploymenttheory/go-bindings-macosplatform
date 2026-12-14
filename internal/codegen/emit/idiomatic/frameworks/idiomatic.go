@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/deploymenttheory/go-bindings-macosplatform/internal/codegen/emit/idiomatic/adapters"
 	rawfw "github.com/deploymenttheory/go-bindings-macosplatform/internal/codegen/emit/raw/frameworks"
 	"github.com/deploymenttheory/go-bindings-macosplatform/internal/codegen/emitmanifest"
 	"github.com/deploymenttheory/go-bindings-macosplatform/internal/codegen/frameworks/idioconf"
@@ -301,6 +302,13 @@ func EmitFrameworkWrappers(
 	// enum and matching error domain.
 	if err := emitErrorSentinels(outDir, pkgName, fc, takenNames); err != nil {
 		return fmt.Errorf("emit error sentinels: %w", err)
+	}
+	if src, err := adapters.Source("frameworks", pkgName); err != nil {
+		return fmt.Errorf("framework adapters: %w", err)
+	} else if len(src) > 0 {
+		if err := rawfw.WriteGoFile(filepath.Join(outDir, pkgName+"_adapters_generated.go"), src); err != nil {
+			return fmt.Errorf("write framework adapters: %w", err)
+		}
 	}
 	if err := emitDocGo(outDir, pkgName, fc, abstractBases, prefix); err != nil {
 		return err

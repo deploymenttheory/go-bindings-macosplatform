@@ -1,0 +1,47 @@
+package appkit
+
+import (
+	"errors"
+	"math"
+
+	"github.com/deploymenttheory/go-bindings-macosplatform/bindings/frameworks/corefoundation"
+	"github.com/deploymenttheory/go-bindings-macosplatform/bindings/runtime/purego"
+)
+
+// WindowOptions describes a titled, closable window. Width and Height are
+// positive content dimensions in points. Resizable defaults to false.
+type WindowOptions struct {
+	Title         string
+	Width, Height float64
+	Resizable     bool
+}
+
+// NewWindow creates a buffered window without displaying it. Initialise the
+// AppKit application first and keep the main run loop active. The Go wrapper
+// retains ownership after Close. Release it on the main thread after use.
+func NewWindow(opts WindowOptions) (window *Window, err error) {
+	if !(opts.Width > 0 && opts.Height > 0) || math.IsInf(opts.Width, 0) || math.IsInf(opts.Height, 0) {
+		return nil, errors.New("appkit: window dimensions must be finite and positive")
+	}
+	rect := corefoundation.CGRect{Size: corefoundation.CGSize{Width: opts.Width, Height: opts.Height}}
+	style := WindowStyleMaskTitled | WindowStyleMaskClosable
+	if opts.Resizable {
+		style |= WindowStyleMaskResizable
+	}
+	purego.Main(func() {
+		window = NewWindowWithContentRectStyleMaskBackingDefer(rect, style, BackingStoreBuffered, false)
+		if window != nil {
+			window.WithReleasedWhenClosed(false).WithTitle(opts.Title)
+		}
+	})
+	if window == nil {
+		return nil, errors.New("appkit: cannot create window")
+	}
+	return window, nil
+}
+
+// SetTitle changes the title of an existing window.
+func (w *Window) SetTitle(title string) { w.WithTitle(title) }
+
+// Show makes the window key and orders it to the front.
+func (w *Window) Show() { w.MakeKeyAndOrderFront(nil) }
